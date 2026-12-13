@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>貨幣供給與數量理論 Money Supply｜MV = PY 沙盒與貨幣乘數</title>
+<style>
+:root{--bg:#0f1411;--panel:#182019;--panel2:#212b21;--ink:#edf5ec;--mut:#a4b8a2;--acc:#8fd05f;--acc2:#ffb454;--bad:#ff6b7a;--blue:#6db3ff;--line:#2e4030}
+*{box-sizing:border-box}html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;line-height:1.55}
+header{padding:20px 16px 6px;max-width:1180px;margin:0 auto}
+h1{font-size:clamp(22px,4.5vw,34px);margin:0 0 4px}
+.sub{color:var(--mut);margin:0 0 6px;font-size:15px}
+main{max-width:1180px;margin:0 auto;padding:10px 16px 24px;display:grid;grid-template-columns:1fr;gap:14px}
+@media(min-width:920px){main{grid-template-columns:minmax(0,1fr) 330px}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.card h2{font-size:17px;margin:0 0 8px}
+canvas{display:block;width:100%;height:auto;border-radius:10px;background:#121a13}
+#chart{aspect-ratio:16/8}
+#multChart{aspect-ratio:16/6;margin-top:10px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mut);margin-top:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 2px}
+button{background:var(--panel2);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:13.5px;cursor:pointer}
+button:hover{border-color:var(--acc)}button.primary{background:var(--acc);color:#12240a;border-color:var(--acc);font-weight:700}
+label.ctl{display:block;font-size:13px;color:var(--mut);margin:12px 0 2px}
+label.ctl b{color:var(--ink);float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:10px}
+.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.stat .k{font-size:12px;color:var(--mut)}.stat .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums}
+.formula{font-size:clamp(20px,4vw,30px);text-align:center;padding:12px;background:var(--panel2);border:1px solid var(--line);border-radius:12px;font-weight:700;letter-spacing:1px}
+.formula small{display:block;font-size:13px;color:var(--mut);font-weight:400;letter-spacing:0;margin-top:4px}
+.warn{border:1px solid var(--acc2);background:#2a2113;color:#ffe2b3;border-radius:10px;padding:10px 13px;font-size:14px;margin:10px 0}
+table{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}
+th,td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:right}
+th:first-child,td:first-child{text-align:left}th{color:var(--mut);font-weight:600}
+small,footer{color:var(--mut)}footer{max-width:1180px;margin:0 auto;padding:0 16px 28px;font-size:13px}
+ul{margin:6px 0;padding-left:20px}li{margin:3px 0}
+.scroll{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+<h1>💵 貨幣供給與數量理論 Money Supply</h1>
+<p class="sub">MV = PY 沙盒：貨幣成長、流通速度與實質產出如何共同決定物價？再加上準備率如何透過貨幣乘數放大基礎貨幣。</p>
+<div class="warn">⚠️ <b>非投資建議</b>：本頁是<b>簡化的教學模型</b>，所有數字皆為<b>模擬／示意資料</b>，不是任何國家或時期的實際統計，也不能用來預測通膨或做投資決策。</div>
+</header>
+<main>
+<section>
+<div class="card">
+<div class="formula">M × V = P × Y
+<small>貨幣供給 × 流通速度 ＝ 物價水準 × 實質產出（名目 GDP）　·　通膨率 π ≈ g<sub>M</sub> + g<sub>V</sub> − g<sub>Y</sub></small></div>
+<div class="row" id="presets">
+<button data-preset="stable">🌱 穩定成長</button>
+<button data-preset="expansion">🖨️ 貨幣擴張</button>
+<button data-preset="hyper">🔥 惡性通膨</button>
+<button data-preset="deflation">🧊 通縮</button>
+<button data-preset="velocityCrash">🐌 速度崩落（囤錢）</button>
+<button data-preset="productivity">🚀 生產力爆發</button>
+</div>
+<canvas id="chart" width="880" height="440"></canvas>
+<div class="legend">
+<span style="color:#8fd05f">— 物價指數 P（左軸，對數刻度）</span>
+<span style="color:#6db3ff">— 貨幣供給 M（左軸，對數刻度）</span>
+<span style="color:#ffb454">— 通膨率 π（右軸）</span>
+</div>
+<div class="stats">
+<div class="stat"><div class="k">年通膨率 π（模型值）</div><div class="v" id="stPi">—</div></div>
+<div class="stat"><div class="k">期末物價指數</div><div class="v" id="stP">—</div></div>
+<div class="stat"><div class="k">貨幣購買力變化</div><div class="v" id="stPP">—</div></div>
+<div class="stat"><div class="k">期末實質產出指數</div><div class="v" id="stY">—</div></div>
+<div class="stat"><div class="k">實質貨幣餘額 M/P</div><div class="v" id="stReal">—</div></div>
+</div>
+<div class="scroll" style="margin-top:12px"><table id="yearTable"></table></div>
+</div>
+
+<div class="card" style="margin-top:14px">
+<h2>貨幣乘數：準備率如何放大基礎貨幣</h2>
+<p style="font-size:14px;margin:4px 0">央行發行基礎貨幣 B，銀行保留比例 rr 做準備、其餘放貸；貸款又成為新存款、再放貸……幾何級數收斂到貨幣供給 M = m × B，其中乘數 m = (1+c)/(rr+e+c)（c＝公眾現金漏損比、e＝超額準備率；c=e=0 時 m=1/rr）。下圖是「存入 100 單位」後逐輪存款創造的累積。</p>
+<canvas id="multChart" width="880" height="330"></canvas>
+<div class="stats">
+<div class="stat"><div class="k">貨幣乘數 m</div><div class="v" id="stMult">—</div></div>
+<div class="stat"><div class="k">簡化乘數 1/rr</div><div class="v" id="stSimpleMult">—</div></div>
+<div class="stat"><div class="k">基礎貨幣 B（示意）</div><div class="v">100</div></div>
+<div class="stat"><div class="k">貨幣供給 M = m×B</div><div class="v" id="stMoney">—</div></div>
+</div>
+</div>
+
+<div class="card" style="margin-top:14px">
+<h2>模型說明（簡化之處，誠實標示）</h2>
+<ul>
+<li><b>恆等式 vs 理論</b>：MV=PY 本身是定義恆等式（V 由此反推）；數量理論的「主張」是：長期 V 相對穩定、Y 由實質因素（勞動、資本、技術）決定，於是貨幣成長 g<sub>M</sub> 主要反映在通膨 π 上。這是簡化——短期 V 會大幅波動（金融危機、支付習慣改變），貨幣也可能影響實質產出。</li>
+<li><b>精確公式</b>：本頁用 (1+π)=(1+g<sub>M</sub>)(1+g<sub>V</sub>)/(1+g<sub>Y</sub>) 計算，而非近似相加；成長率大時兩者差異明顯（試試惡性通膨情境）。</li>
+<li><b>貨幣乘數是教科書簡化</b>：現代央行多以利率為操作目標，銀行放貸受資本、風險與借款需求約束，並非機械地「有準備就放貸」；許多經濟體的法定準備率甚至為零。乘數更適合理解存款創造的會計邏輯，而非精確預測。</li>
+<li>未建模：預期形成、菲利普斯曲線、匯率與輸入性通膨、財政赤字貨幣化、資產價格、貨幣的分配效果等。速度衝擊雜訊為示意用隨機擾動（可種子重現）。</li>
+</ul>
+</div>
+</section>
+
+<aside>
+<div class="card">
+<h2>數量理論參數（年成長率）</h2>
+<label class="ctl">貨幣成長 g<sub>M</sub> <b id="vGM"></b></label>
+<input type="range" id="inGM" min="-5" max="200" step="0.5" value="5">
+<label class="ctl">流通速度成長 g<sub>V</sub> <b id="vGV"></b></label>
+<input type="range" id="inGV" min="-10" max="20" step="0.5" value="0">
+<label class="ctl">實質產出成長 g<sub>Y</sub> <b id="vGY"></b></label>
+<input type="range" id="inGY" min="-5" max="12" step="0.5" value="3">
+<label class="ctl">模擬年數 <b id="vYears"></b></label>
+<input type="range" id="inYears" min="5" max="50" step="1" value="25">
+<label class="ctl">速度衝擊雜訊 σ（示意） <b id="vNoise"></b></label>
+<input type="range" id="inNoise" min="0" max="8" step="0.5" value="0">
+<div class="row"><button id="btnReseed">🎲 換一組隨機衝擊</button></div>
+<small>試試：g<sub>M</sub>=g<sub>Y</sub> 且 g<sub>V</sub>=0 → 通膨為零、物價平穩；只把 g<sub>M</sub> 拉高，物價曲線隨之陡升——「通膨終究是貨幣現象」的模型版本。</small>
+</div>
+<div class="card" style="margin-top:14px">
+<h2>貨幣乘數參數</h2>
+<label class="ctl">法定準備率 rr <b id="vRR"></b></label>
+<input type="range" id="inRR" min="1" max="50" step="0.5" value="10">
+<label class="ctl">現金漏損比 c（現金/存款） <b id="vC"></b></label>
+<input type="range" id="inC" min="0" max="100" step="1" value="20">
+<label class="ctl">超額準備率 e <b id="vE"></b></label>
+<input type="range" id="inE" min="0" max="30" step="0.5" value="2">
+<small>rr 越低、漏損越少，乘數越大——但現實中銀行未必願意把超額準備全數放貸（見左側說明）。</small>
+</div>
+<div class="card" style="margin-top:14px">
+<h2>反推：想要的通膨需要多少貨幣成長？</h2>
+<label class="ctl">目標通膨 π* <b id="vTarget"></b></label>
+<input type="range" id="inTarget" min="-2" max="15" step="0.5" value="2">
+<div id="targetOut" style="font-size:14px;margin-top:8px"></div>
+</div>
+</aside>
+</main>
+<footer>
+<p><b>免責聲明</b>：本網站為非營利教育用途，內容為簡化教學模型之模擬／示意結果，<b>非投資建議</b>，亦不構成貨幣政策或任何金融決策之依據。實際貨幣與物價統計請查閱各國央行與統計機關之官方資料。</p>
+</footer>
+<script>
+(function(){
+'use strict';
+function mulberry32(seed){var a=seed>>>0;return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function inflationRate(gM,gV,gY){return (1+gM)*(1+gV)/(1+gY)-1;}
+function requiredMoneyGrowth(targetPi,gV,gY){return (1+targetPi)*(1+gY)/(1+gV)-1;}
+function moneyMultiplier(rr,c,e){
+  c=c||0;e=e||0;
+  if(rr+e+c<=0)return Infinity;
+  return (1+c)/(rr+e+c);
+}
+/* Deposit creation rounds: initial deposit D, each round banks keep rr
+   (plus excess e) and lend the rest; fraction c/(1+c) of loans leaks
+   into cash... simplified textbook chain: retention ratio per round
+   q = 1-(rr+e)-leak where leak=c/(1+c)*(1-rr-e). With c=e=0, q=1-rr
+   and total deposits -> D/rr. Returns cumulative deposits per round. */
+function depositCreation(D,rr,c,e,rounds){
+  c=c||0;e=e||0;rounds=rounds||30;
+  var lendable=1-rr-e;
+  var q=lendable*(1-c/(1+c)); /* share returning as new deposits */
+  var out=[],cum=0,cur=D;
+  for(var i=0;i<rounds;i++){cum+=cur;out.push(cum);cur*=q;}
+  return{rounds:out,retention:q,limit:D/(1-q)};
+}
+function simulate(p,seed){
+  p=p||{};
+  var gM=p.gM!==undefined?p.gM:0.05,gV=p.gV||0,gY=p.gY!==undefined?p.gY:0.03;
+  var years=p.years||25,noise=p.noise||0;
+  var rng=mulberry32(seed===undefined?7:seed);
+  var M=p.M0||100,V=p.V0||2,Y=p.Y0||100;
+  var series=[{t:0,M:M,V:V,Y:Y,P:M*V/Y,pi:null}];
+  for(var t=1;t<=years;t++){
+    var shock=0;
+    if(noise>0){ /* Box-Muller normal shock to velocity growth */
+      var u1=Math.max(rng(),1e-12),u2=rng();
+      shock=noise*Math.sqrt(-2*Math.log(u1))*Math.cos(6.283185307*u2);
+    }
+    var prevP=series[t-1].P;
+    M*=1+gM;V*=Math.max(0.01,1+gV+shock);Y*=1+gY;
+    var P=M*V/Y;
+    series.push({t:t,M:M,V:V,Y:Y,P:P,pi:P/prevP-1});
+  }
+  return{series:series,pi:inflationRate(gM,gV,gY),
+    finalP:series[years].P,initialP:series[0].P};
+}
+var PRESETS={
+  stable:{gM:0.05,gV:0,gY:0.03},
+  expansion:{gM:0.15,gV:0.01,gY:0.03},
+  hyper:{gM:1.5,gV:0.15,gY:-0.02},
+  deflation:{gM:-0.02,gV:-0.03,gY:0.01},
+  velocityCrash:{gM:0.12,gV:-0.08,gY:0.0},
+  productivity:{gM:0.06,gV:0,gY:0.08}
+};
+window.__app={mulberry32:mulberry32,inflationRate:inflationRate,
+  requiredMoneyGrowth:requiredMoneyGrowth,moneyMultiplier:moneyMultiplier,
+  depositCreation:depositCreation,simulate:simulate,PRESETS:PRESETS};
+
+/* ---------- UI ---------- */
+function $(id){return document.getElementById(id);}
+function ctxOf(id){try{var c=$(id);return c&&c.getContext?c.getContext('2d'):null;}catch(e){return null;}}
+var seed=7;
+function pct(x,d){return (x*100).toFixed(d===undefined?1:d)+'%';}
+function readParams(){
+  return{gM:+$('inGM').value/100,gV:+$('inGV').value/100,gY:+$('inGY').value/100,
+    years:+$('inYears').value,noise:+$('inNoise').value/100};
+}
+function refresh(){
+  var p=readParams();
+  $('vGM').textContent=pct(p.gM);$('vGV').textContent=pct(p.gV);
+  $('vGY').textContent=pct(p.gY);$('vYears').textContent=p.years+' 年';
+  $('vNoise').textContent=pct(p.noise);
+  var sim=simulate(p,seed),s=sim.series,last=s[s.length-1];
+  $('stPi').textContent=pct(sim.pi);
+  $('stPi').style.color=sim.pi>0.1?'var(--bad)':(sim.pi<0?'var(--blue)':'var(--ink)');
+  $('stP').textContent=last.P.toFixed(last.P>1000?0:1);
+  $('stPP').textContent=pct(sim.initialP/last.P-1,0);
+  $('stY').textContent=last.Y.toFixed(0);
+  $('stReal').textContent=(last.M/last.P).toFixed(1);
+  drawChart(sim);
+  /* table: every year if short, else sampled */
+  var step=p.years>20?5:(p.years>12?2:1);
+  var html='<tr><th>年</th><th>M</th><th>V</th><th>Y（實質）</th><th>P 物價</th><th>π 通膨</th></tr>';
+  s.forEach(function(r){if(r.t%step===0||r.t===p.years){
+    html+='<tr><td>'+r.t+'</td><td>'+r.M.toFixed(0)+'</td><td>'+r.V.toFixed(2)+
+      '</td><td>'+r.Y.toFixed(0)+'</td><td>'+r.P.toFixed(1)+'</td><td>'+
+      (r.pi===null?'—':pct(r.pi))+'</td></tr>';}});
+  $('yearTable').innerHTML=html;
+  /* multiplier */
+  var rr=+$('inRR').value/100,c=+$('inC').value/100,e=+$('inE').value/100;
+  $('vRR').textContent=pct(rr);$('vC').textContent=pct(c,0);$('vE').textContent=pct(e);
+  var m=moneyMultiplier(rr,c,e);
+  $('stMult').textContent=m.toFixed(2)+'×';
+  $('stSimpleMult').textContent=(1/rr).toFixed(1)+'×';
+  $('stMoney').textContent=(m*100).toFixed(0);
+  drawMult(rr,c,e);
+  /* target inflation */
+  var target=+$('inTarget').value/100;
+  $('vTarget').textContent=pct(target);
+  var need=requiredMoneyGrowth(target,p.gV,p.gY);
+  $('targetOut').innerHTML='在 g<sub>V</sub>='+pct(p.gV)+'、g<sub>Y</sub>='+pct(p.gY)+
+    ' 下，模型需要的貨幣成長 g<sub>M</sub> = <b>'+pct(need)+'</b>。'+
+    (need<0?'（甚至需要貨幣收縮）':'');
+}
+function drawChart(sim){
+  var ctx=ctxOf('chart');if(!ctx)return;
+  var W=880,H=440,padL=58,padR=58,padT=16,padB=36,s=sim.series;
+  ctx.clearRect(0,0,W,H);
+  var years=s[s.length-1].t;
+  var vals=[];s.forEach(function(r){vals.push(Math.log10(Math.max(r.P,1e-6)),Math.log10(Math.max(r.M,1e-6)));});
+  var lo=Math.min.apply(null,vals),hi=Math.max.apply(null,vals);
+  if(hi-lo<0.5){hi+=0.25;lo-=0.25;}
+  var pis=s.slice(1).map(function(r){return r.pi;});
+  var piLo=Math.min(0,Math.min.apply(null,pis)),piHi=Math.max(0.05,Math.max.apply(null,pis));
+  function X(t){return padL+(W-padL-padR)*t/years;}
+  function YL(v){return H-padB-(H-padT-padB)*(Math.log10(Math.max(v,1e-6))-lo)/(hi-lo);}
+  function YR(pi){return H-padB-(H-padT-padB)*(pi-piLo)/(piHi-piLo);}
+  ctx.strokeStyle='#2e4030';ctx.fillStyle='#a4b8a2';ctx.font='12px system-ui';
+  for(var i=0;i<=4;i++){var lv=lo+(hi-lo)*i/4,y=H-padB-(H-padT-padB)*i/4;
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
+    ctx.fillText(Math.pow(10,lv).toFixed(lv<1?1:0),8,y+4);
+    var pv=piLo+(piHi-piLo)*i/4;
+    ctx.fillText(pct(pv,0),W-padR+8,y+4);}
+  for(var t=0;t<=years;t+=Math.max(1,Math.round(years/5)))
+    ctx.fillText(t+'年',X(t)-10,H-14);
+  /* inflation bars */
+  ctx.fillStyle='rgba(255,180,84,0.55)';
+  var bw=Math.max(2,(W-padL-padR)/years*0.7);
+  s.slice(1).forEach(function(r){
+    var y0=YR(0),y1=YR(r.pi);
+    ctx.fillRect(X(r.t)-bw/2,Math.min(y0,y1),bw,Math.max(1,Math.abs(y1-y0)));});
+  function line(key,color){ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.beginPath();
+    s.forEach(function(r,i){if(i===0)ctx.moveTo(X(r.t),YL(r[key]));else ctx.lineTo(X(r.t),YL(r[key]));});
+    ctx.stroke();ctx.lineWidth=1;}
+  line('M','#6db3ff');line('P','#8fd05f');
+}
+function drawMult(rr,c,e){
+  var ctx=ctxOf('multChart');if(!ctx)return;
+  var W=880,H=330,padL=58,padR=16,padT=16,padB=36;
+  ctx.clearRect(0,0,W,H);
+  var dc=depositCreation(100,rr,c,e,25);
+  var hi=dc.limit*1.05;
+  function X(i){return padL+(W-padL-padR)*i/24;}
+  function Y(v){return H-padB-(H-padT-padB)*v/hi;}
+  ctx.strokeStyle='#2e4030';ctx.fillStyle='#a4b8a2';ctx.font='12px system-ui';
+  for(var i=0;i<=4;i++){var v=hi*i/4,y=Y(v);
+    ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W-padR,y);ctx.stroke();
+    ctx.fillText(v.toFixed(0),14,y+4);}
+  ctx.fillText('存款創造輪次',W/2-36,H-12);
+  /* limit line */
+  ctx.strokeStyle='#ffb454';ctx.setLineDash([6,4]);ctx.beginPath();
+  ctx.moveTo(padL,Y(dc.limit));ctx.lineTo(W-padR,Y(dc.limit));ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle='#ffb454';
+  ctx.fillText('極限 ≈ '+dc.limit.toFixed(0),W-150,Y(dc.limit)-6);
+  /* cumulative bars */
+  ctx.fillStyle='rgba(143,208,95,0.75)';
+  var bw=(W-padL-padR)/25*0.7;
+  dc.rounds.forEach(function(v,i){
+    ctx.fillRect(X(i)-bw/2,Y(v),bw,H-padB-Y(v));});
+}
+document.querySelectorAll('#presets button').forEach(function(btn){
+  btn.addEventListener('click',function(){
+    var pr=PRESETS[btn.getAttribute('data-preset')];if(!pr)return;
+    $('inGM').value=pr.gM*100;$('inGV').value=pr.gV*100;$('inGY').value=pr.gY*100;
+    refresh();
+  });
+});
+$('btnReseed').addEventListener('click',function(){seed=(seed*1103515245+12345)%1000000000;refresh();});
+['inGM','inGV','inGY','inYears','inNoise','inRR','inC','inE','inTarget']
+.forEach(function(id){$(id).addEventListener('input',refresh);});
+refresh();
+})();
+</script>
+</body>
+</html>
