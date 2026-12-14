@@ -1,6 +1,6 @@
 # 貨幣供給與數量理論 Money Supply
 
-🔗 https://kavalan-whisky.github.io/money-supply-sim/
+🔗 https://whiskyboss.github.io/money-supply-sim/
 
 MV = PY 數量理論沙盒 + 貨幣乘數／存款創造，簡化的教學模型。
 
